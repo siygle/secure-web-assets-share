@@ -89,6 +89,7 @@
 <script>
 const KEY_STORE = "resource_tool_owner_key";
 let ownerKey = sessionStorage.getItem(KEY_STORE) || "";
+let resourcesCache = [];
 const $ = (id) => document.getElementById(id);
 
 async function api(method, path, body, raw) {
@@ -118,6 +119,7 @@ function statusTag(r) {
 
 /* ---------- directory ---------- */
 function render(resources) {
+  resourcesCache = resources;
   $("count").textContent = "（共 " + resources.length + " 筆）";
   $("empty").style.display = resources.length ? "none" : "block";
   const rows = $("rows"); rows.innerHTML = "";
@@ -156,6 +158,10 @@ function render(resources) {
 async function load() {
   try { render((await api("GET", "/api/owner/resources")).resources || []); }
   catch (e) { if (e.message === "unauthorized") logout("金鑰錯誤，請重新輸入。"); }
+}
+
+function upsertResource(resource) {
+  render([resource, ...resourcesCache.filter((r) => r.id !== resource.id)]);
 }
 
 /* ---------- drop handling ---------- */
@@ -236,10 +242,11 @@ async function deploy(rawItems) {
 
     progress(100);
     $("name").value = ""; $("ttlHours").value = ""; $("maxUses").value = "";
-    try { await navigator.clipboard.writeText(committed.url); setStatus("✅ 完成，連結已複製：" + committed.url); }
-    catch (_) { setStatus("✅ 完成：" + committed.url); }
+    upsertResource(committed);
+    try { await navigator.clipboard.writeText(committed.url); setStatus("✅ 完成，連結已複製，資源目錄已更新：" + committed.url); }
+    catch (_) { setStatus("✅ 完成，資源目錄已更新：" + committed.url); }
     setTimeout(() => progress(0, false), 800);
-    load();
+    setTimeout(load, 1500);
   } catch (e) {
     setStatus(e.message === "unauthorized" ? "金鑰失效。" : "佈署失敗：" + e.message);
     progress(0, false);
@@ -260,7 +267,7 @@ $("saveKey").onclick = () => { ownerKey = $("ownerKey").value.trim(); if (!owner
 
 const drop = $("drop");
 drop.onclick = () => $("filePick").click();
-$("filePick").onchange = (e) => deploy(collectFromInput(e.target.files));
+$("filePick").onchange = async (e) => { await deploy(collectFromInput(e.target.files)); e.target.value = ""; };
 ["dragenter", "dragover"].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add("hot"); }));
 ["dragleave", "drop"].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove("hot"); }));
 drop.addEventListener("drop", async (e) => { setStatus("讀取檔案…"); deploy(await collectFromDrop(e.dataTransfer)); });
