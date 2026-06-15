@@ -90,6 +90,7 @@
 const KEY_STORE = "resource_tool_owner_key";
 let ownerKey = sessionStorage.getItem(KEY_STORE) || "";
 let resourcesCache = [];
+const optimisticResources = new Map();
 const $ = (id) => document.getElementById(id);
 
 async function api(method, path, body, raw) {
@@ -155,13 +156,26 @@ function render(resources) {
   }
 }
 
+function mergeOptimisticResources(resources) {
+  const now = Date.now();
+  const seen = new Set(resources.map((r) => r.id));
+  for (const [id, item] of optimisticResources) {
+    if (seen.has(id) || item.expiresAt <= now) {
+      optimisticResources.delete(id);
+    }
+  }
+  const optimistic = Array.from(optimisticResources.values()).map((item) => item.resource);
+  return [...optimistic, ...resources.filter((r) => !optimisticResources.has(r.id))];
+}
+
 async function load() {
-  try { render((await api("GET", "/api/owner/resources")).resources || []); }
+  try { render(mergeOptimisticResources((await api("GET", "/api/owner/resources")).resources || [])); }
   catch (e) { if (e.message === "unauthorized") logout("金鑰錯誤，請重新輸入。"); }
 }
 
 function upsertResource(resource) {
-  render([resource, ...resourcesCache.filter((r) => r.id !== resource.id)]);
+  optimisticResources.set(resource.id, { resource, expiresAt: Date.now() + 120000 });
+  render(mergeOptimisticResources([resource, ...resourcesCache.filter((r) => r.id !== resource.id)]));
 }
 
 /* ---------- drop handling ---------- */
