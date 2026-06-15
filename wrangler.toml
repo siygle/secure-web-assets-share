@@ -7,7 +7,7 @@ pages_build_output_dir = "public"
 # then paste the returned id below.
 [[kv_namespaces]]
 binding = "RESOURCES"
-id = "REPLACE_WITH_YOUR_KV_NAMESPACE_ID"
+id = "830a82ef1a794f8181f224a67b3a8bce"
 
 # R2: stores the actual uploaded static files.
 #   npx wrangler r2 bucket create secure-share-files
