@@ -1,4 +1,4 @@
-name = "secure-share"
+name = "secure-web-assets-share"
 compatibility_date = "2025-06-01"
 pages_build_output_dir = "public"
 

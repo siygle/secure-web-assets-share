@@ -1,5 +1,5 @@
 {
-  "name": "secure-share",
+  "name": "secure-web-assets-share",
   "version": "1.0.0",
   "description": "Cloudflare Pages + R2 + KV static resource sharing tool with signed expiring links.",
   "license": "MIT",
