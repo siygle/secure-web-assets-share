@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>資源分享工具</title>
+<style>
+  :root{color-scheme:dark}
+  *{box-sizing:border-box}
+  body{font-family:system-ui,"Noto Sans TC",sans-serif;background:#0d0f14;color:#e6e6e6;margin:0;padding:1.5rem;line-height:1.5}
+  .wrap{max-width:960px;margin:0 auto}
+  h1{font-size:1.35rem;margin:0 0 1rem;display:flex;align-items:center;gap:.5rem}
+  h2{font-size:1rem;color:#9aa3b2;margin:0 0 .8rem;font-weight:600}
+  .panel{border:1px solid #232833;background:#151922;border-radius:14px;padding:1.2rem;margin-bottom:1.1rem}
+  label{display:block;font-size:.8rem;color:#9aa3b2;margin:.5rem 0 .2rem}
+  input{width:100%;padding:.55rem .65rem;background:#0d0f14;border:1px solid #2b303b;border-radius:8px;color:#e6e6e6;font-size:.9rem}
+  .row{display:flex;gap:.75rem;flex-wrap:wrap}
+  .row>div{flex:1;min-width:140px}
+  button{cursor:pointer;border:none;border-radius:8px;padding:.55rem .9rem;font-size:.85rem;font-weight:600}
+  .primary{background:#4f8cff;color:#fff}
+  .ghost{background:#222734;color:#cbd2de}
+  .danger{background:#3a1d24;color:#ff8a9b}
+  .mini{padding:.35rem .6rem;font-size:.78rem}
+  .drop{border:2px dashed #34506e;border-radius:14px;padding:2.4rem 1rem;text-align:center;color:#9aa3b2;
+        transition:.15s;cursor:pointer;background:#10141c}
+  .drop.hot{border-color:#4f8cff;background:#13203a;color:#cfe0ff}
+  .drop strong{color:#e6e6e6;font-size:1.05rem}
+  .drop small{display:block;margin-top:.4rem}
+  table{width:100%;border-collapse:collapse;font-size:.84rem}
+  th,td{text-align:left;padding:.55rem .45rem;border-bottom:1px solid #20242f;vertical-align:top}
+  th{color:#9aa3b2;font-weight:600}
+  .tag{display:inline-block;padding:.1rem .5rem;border-radius:999px;font-size:.72rem}
+  .ok{background:#16341f;color:#7ee29a}
+  .dead{background:#3a1d24;color:#ff8a9b}
+  .muted{color:#6b7280;font-size:.78rem}
+  .linkbox{display:flex;gap:.4rem;align-items:center;margin-top:.3rem;flex-wrap:wrap}
+  .linkbox code{background:#0d0f14;padding:.2rem .45rem;border-radius:6px;font-size:.72rem;max-width:250px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .files{margin:.4rem 0 0;padding:.5rem .7rem;background:#0d0f14;border-radius:8px;font-size:.75rem;color:#9aa3b2;max-height:170px;overflow:auto}
+  .files div{display:flex;justify-content:space-between;gap:1rem;padding:.1rem 0}
+  .actions{display:flex;gap:.35rem;flex-wrap:wrap}
+  .hide{display:none}
+  #status{font-size:.82rem;color:#9aa3b2;margin-top:.7rem;min-height:1.1rem;word-break:break-all}
+  .bar{height:5px;background:#222734;border-radius:99px;overflow:hidden;margin-top:.5rem}
+  .bar>i{display:block;height:100%;width:0;background:#4f8cff;transition:.2s}
+  .count{font-size:.8rem;color:#9aa3b2;font-weight:400;margin-left:.3rem}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>📦 資源分享工具</h1>
+
+  <div class="panel" id="authPanel">
+    <h2>Owner 登入</h2>
+    <div class="row">
+      <div><input id="ownerKey" type="password" placeholder="輸入 OWNER_KEY"></div>
+      <div style="flex:0"><button class="primary" id="saveKey">進入</button></div>
+    </div>
+    <p class="muted" id="authMsg"></p>
+  </div>
+
+  <div id="app" class="hide">
+    <div class="panel">
+      <h2>佈署新資源</h2>
+      <div class="drop" id="drop">
+        <strong>把資料夾 / 檔案拖進來</strong>
+        <small>或點此選擇 · 支援整個靜態網站資料夾或單一 HTML</small>
+        <input id="filePick" type="file" multiple webkitdirectory class="hide">
+      </div>
+      <div class="row" style="margin-top:.9rem">
+        <div><label>名稱（留空＝自動）</label><input id="name" placeholder="例：六月團契投影片"></div>
+        <div><label>有效時間（小時，留空＝永久）</label><input id="ttlHours" type="number" min="0" placeholder="72"></div>
+        <div><label>開啟次數上限（留空＝不限）</label><input id="maxUses" type="number" min="0" placeholder="30"></div>
+      </div>
+      <div class="bar hide" id="barWrap"><i id="bar"></i></div>
+      <div id="status"></div>
+    </div>
+
+    <div class="panel">
+      <h2>資源目錄 <span class="count" id="count"></span></h2>
+      <table>
+        <thead><tr><th>名稱 / 連結</th><th>內容</th><th>狀態</th><th>到期</th><th>開啟</th><th></th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+      <p class="muted" id="empty">尚無資源，拖一個進來試試。</p>
+    </div>
+  </div>
+</div>
+
+<script>
+const KEY_STORE = "resource_tool_owner_key";
+let ownerKey = sessionStorage.getItem(KEY_STORE) || "";
+const $ = (id) => document.getElementById(id);
+
+async function api(method, path, body, raw) {
+  const headers = { "X-Owner-Key": ownerKey };
+  if (!raw) headers["Content-Type"] = "application/json";
+  const res = await fetch(path, { method, headers, body: raw ? body : (body ? JSON.stringify(body) : undefined) });
+  if (res.status === 401) throw new Error("unauthorized");
+  return res.json();
+}
+
+function humanSize(n) {
+  if (!n) return "0 B";
+  const u = ["B", "KB", "MB", "GB"]; let i = 0;
+  while (n >= 1024 && i < u.length - 1) { n /= 1024; i++; }
+  return n.toFixed(i ? 1 : 0) + " " + u[i];
+}
+const fmtDate = (ts) => ts ? new Date(ts).toLocaleString("zh-TW") : "—";
+const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+function statusTag(r) {
+  if (r.revoked) return '<span class="tag dead">已撤銷</span>';
+  if (r.expiresAt && Date.now() > r.expiresAt) return '<span class="tag dead">已過期</span>';
+  if (r.maxUses && r.uses >= r.maxUses) return '<span class="tag dead">已達上限</span>';
+  if (!r.committed) return '<span class="tag dead">未完成</span>';
+  return '<span class="tag ok">有效</span>';
+}
+
+/* ---------- directory ---------- */
+function render(resources) {
+  $("count").textContent = "（共 " + resources.length + " 筆）";
+  $("empty").style.display = resources.length ? "none" : "block";
+  const rows = $("rows"); rows.innerHTML = "";
+  for (const r of resources) {
+    const expiry = r.expiresAt ? fmtDate(r.expiresAt) : "永久";
+    const uses = r.maxUses ? (r.uses + "/" + r.maxUses) : ("" + r.uses);
+    const last = r.lastUsedAt ? '<div class="muted">最近：' + fmtDate(r.lastUsedAt) + (r.lastIp ? " · " + esc(r.lastIp) : "") + '</div>' : "";
+    const fileList = (r.files || []).map(f =>
+      '<div><span>' + esc(f.path) + (f.path === r.entry ? " ⭐" : "") + '</span><span>' + humanSize(f.size) + '</span></div>').join("");
+    const tr = document.createElement("tr");
+    tr.innerHTML =
+      '<td>' +
+        '<div>' + (r.name ? esc(r.name) : '<span class="muted">(未命名)</span>') + '</div>' +
+        '<div class="linkbox"><code title="' + esc(r.url) + '">' + esc(r.url) + '</code>' +
+          '<button class="ghost mini" data-copy="' + esc(r.url) + '">複製</button>' +
+          '<button class="ghost mini" data-open="' + esc(r.url) + '">開啟</button></div>' +
+      '</td>' +
+      '<td>' +
+        '<div>' + (r.files || []).length + ' 檔 · ' + humanSize(r.totalSize) + '</div>' +
+        '<button class="ghost mini" data-toggle="' + r.id + '">內容</button>' +
+        '<div class="files hide" id="files-' + r.id + '">' + (fileList || "<div>—</div>") + '</div>' +
+      '</td>' +
+      '<td>' + statusTag(r) + '</td>' +
+      '<td>' + expiry + '</td>' +
+      '<td>' + uses + last + '</td>' +
+      '<td><div class="actions">' +
+        (r.revoked
+          ? '<button class="ghost mini" data-unrevoke="' + r.id + '">恢復</button>'
+          : '<button class="danger mini" data-revoke="' + r.id + '">撤銷</button>') +
+        '<button class="danger mini" data-del="' + r.id + '">刪除</button>' +
+      '</div></td>';
+    rows.appendChild(tr);
+  }
+}
+
+async function load() {
+  try { render((await api("GET", "/api/owner/resources")).resources || []); }
+  catch (e) { if (e.message === "unauthorized") logout("金鑰錯誤，請重新輸入。"); }
+}
+
+/* ---------- drop handling ---------- */
+function readEntries(reader) {
+  return new Promise((res) => reader.readEntries(res, () => res([])));
+}
+async function walk(entry, prefix, out) {
+  if (entry.isFile) {
+    await new Promise((res) => entry.file((f) => { out.push({ file: f, path: prefix + entry.name }); res(); }, () => res()));
+  } else if (entry.isDirectory) {
+    const reader = entry.createReader();
+    let batch;
+    do {
+      batch = await readEntries(reader);
+      for (const e of batch) await walk(e, prefix + entry.name + "/", out);
+    } while (batch.length);
+  }
+}
+function stripCommonRoot(items) {
+  let changed = true;
+  while (changed && items.length) {
+    changed = false;
+    const segs = items.map((it) => it.path.split("/"));
+    if (segs.every((s) => s.length > 1)) {
+      const first = segs[0][0];
+      if (segs.every((s) => s[0] === first)) {
+        items = items.map((it) => ({ file: it.file, path: it.path.split("/").slice(1).join("/") }));
+        changed = true;
+      }
+    }
+  }
+  return items;
+}
+
+async function collectFromDrop(dt) {
+  const out = [];
+  const entries = [];
+  for (const item of dt.items) {
+    const entry = item.webkitGetAsEntry && item.webkitGetAsEntry();
+    if (entry) entries.push(entry);
+  }
+  if (entries.length) { for (const e of entries) await walk(e, "", out); }
+  else { for (const f of dt.files) out.push({ file: f, path: f.name }); }
+  return out;
+}
+function collectFromInput(fileList) {
+  return Array.from(fileList).map((f) => ({ file: f, path: f.webkitRelativePath || f.name }));
+}
+
+async function deploy(rawItems) {
+  let items = rawItems.filter((it) => it.file && !/(^|\/)\.DS_Store$/.test(it.path));
+  if (!items.length) { setStatus("沒有可佈署的檔案。"); return; }
+  const topFolder = items[0].path.includes("/") ? items[0].path.split("/")[0] : null;
+  items = stripCommonRoot(items);
+  const suggested = $("name").value.trim() || topFolder || items[0].path;
+
+  setStatus("建立資源…"); progress(0, true);
+  try {
+    const created = await api("POST", "/api/owner/resources", {
+      name: $("name").value.trim(),
+      ttlHours: $("ttlHours").value ? Number($("ttlHours").value) : undefined,
+      maxUses: $("maxUses").value ? Number($("maxUses").value) : undefined,
+    });
+    const id = created.id;
+
+    let done = 0;
+    for (const it of items) {
+      await api("PUT", "/api/owner/resources/" + id + "/files?path=" + encodeURIComponent(it.path), it.file, true);
+      done++;
+      progress(Math.round((done / items.length) * 100));
+      setStatus("上傳中… " + done + "/" + items.length + "　" + it.path);
+    }
+
+    const committed = await api("POST", "/api/owner/resources/" + id + "/commit", {
+      name: suggested,
+      files: items.map((it) => ({ path: it.path, size: it.file.size })),
+    });
+
+    progress(100);
+    $("name").value = ""; $("ttlHours").value = ""; $("maxUses").value = "";
+    try { await navigator.clipboard.writeText(committed.url); setStatus("✅ 完成，連結已複製：" + committed.url); }
+    catch (_) { setStatus("✅ 完成：" + committed.url); }
+    setTimeout(() => progress(0, false), 800);
+    load();
+  } catch (e) {
+    setStatus(e.message === "unauthorized" ? "金鑰失效。" : "佈署失敗：" + e.message);
+    progress(0, false);
+  }
+}
+
+function setStatus(t) { $("status").textContent = t; }
+function progress(pct, show) {
+  if (show !== undefined) $("barWrap").classList.toggle("hide", !show);
+  $("bar").style.width = pct + "%";
+}
+
+/* ---------- wiring ---------- */
+function enterApp() { $("authPanel").classList.add("hide"); $("app").classList.remove("hide"); load(); }
+function logout(msg) { ownerKey = ""; sessionStorage.removeItem(KEY_STORE); $("app").classList.add("hide"); $("authPanel").classList.remove("hide"); $("authMsg").textContent = msg || ""; }
+
+$("saveKey").onclick = () => { ownerKey = $("ownerKey").value.trim(); if (!ownerKey) return; sessionStorage.setItem(KEY_STORE, ownerKey); enterApp(); };
+
+const drop = $("drop");
+drop.onclick = () => $("filePick").click();
+$("filePick").onchange = (e) => deploy(collectFromInput(e.target.files));
+["dragenter", "dragover"].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add("hot"); }));
+["dragleave", "drop"].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove("hot"); }));
+drop.addEventListener("drop", async (e) => { setStatus("讀取檔案…"); deploy(await collectFromDrop(e.dataTransfer)); });
+
+$("rows").onclick = async (e) => {
+  const t = e.target, d = t.dataset;
+  if (d.copy) { navigator.clipboard.writeText(d.copy); const o = t.textContent; t.textContent = "已複製"; setTimeout(() => t.textContent = o, 1200); }
+  else if (d.open) { window.open(d.open, "_blank"); }
+  else if (d.toggle) { $("files-" + d.toggle).classList.toggle("hide"); }
+  else if (d.revoke) { await api("PATCH", "/api/owner/resources/" + d.revoke, { revoked: true }); load(); }
+  else if (d.unrevoke) { await api("PATCH", "/api/owner/resources/" + d.unrevoke, { revoked: false }); load(); }
+  else if (d.del) { if (confirm("確定永久刪除？檔案與連結都會移除。")) { await api("DELETE", "/api/owner/resources/" + d.del); load(); } }
+};
+
+if (ownerKey) enterApp();
+</script>
+</body>
+</html>

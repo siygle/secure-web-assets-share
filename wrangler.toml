@@ -1,0 +1,21 @@
+name = "secure-share"
+compatibility_date = "2025-06-01"
+pages_build_output_dir = "public"
+
+# KV: stores resource metadata (names, expiry, usage, file lists).
+#   npx wrangler kv namespace create RESOURCES
+# then paste the returned id below.
+[[kv_namespaces]]
+binding = "RESOURCES"
+id = "REPLACE_WITH_YOUR_KV_NAMESPACE_ID"
+
+# R2: stores the actual uploaded static files.
+#   npx wrangler r2 bucket create secure-share-files
+[[r2_buckets]]
+binding = "BUCKET"
+bucket_name = "secure-share-files"
+
+# Secrets are NOT stored here. Set them with:
+#   npx wrangler pages secret put SECRET      (HMAC signing key)
+#   npx wrangler pages secret put OWNER_KEY   (your console password)
+# For local dev, put them in .dev.vars instead.

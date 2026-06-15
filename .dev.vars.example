@@ -1,0 +1,7 @@
+# Copy to .dev.vars for local development (npm run dev). Do NOT commit the real file.
+
+# HMAC signing key for share tokens. Use a long random string.
+SECRET="change-me-to-a-long-random-string"
+
+# Password for the owner console / management API (the X-Owner-Key).
+OWNER_KEY="change-me-to-another-long-random-string"

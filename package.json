@@ -1,0 +1,14 @@
+{
+  "name": "secure-share",
+  "version": "1.0.0",
+  "description": "Cloudflare Pages + R2 + KV static resource sharing tool with signed expiring links.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler pages dev",
+    "deploy": "wrangler pages deploy"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  }
+}
